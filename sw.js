@@ -1,5 +1,5 @@
 /* خرائط المجد — عامل الخدمة: تخزين هيكل التطبيق + مربعات الخريطة للأوفلاين */
-var SHELL = 'mjd-shell-v6';
+var SHELL = 'mjd-shell-v7';
 var TILES = 'mjd-tiles-v1';
 var SHELL_FILES = [
   './', 'index.html', 'config.js', 'engine.js', 'manifest.webmanifest',
