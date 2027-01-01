@@ -239,6 +239,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="config.js"></script>
+<script src="nav.js"></script>
 <script src="engine.js"></script>
 <script>
 (function(){
@@ -540,6 +541,7 @@ function tickAlerts(pos){
 }
 
 /* ================= الموقع ================= */
+var POS_LISTENERS = [];
 function setPos(lat, lon, speedKmh, heading, acc){
   S.pos = {lat:lat, lon:lon, speedKmh:speedKmh, heading:heading, acc:acc};
   $('spd').textContent = Math.round(speedKmh || 0);
@@ -558,6 +560,7 @@ function setPos(lat, lon, speedKmh, heading, acc){
   }
   if (S.map && !S._followed){ S.map.setView([lat,lon], Math.max(S.map.getZoom(), 15)); S._followed = true; }
   tickAlerts(S.pos);
+  for (var _i=0;_i<POS_LISTENERS.length;_i++){ try{ POS_LISTENERS[_i](lat, lon, speedKmh); }catch(e){} }
 }
 
 function startGeo(){
@@ -1013,6 +1016,18 @@ document.addEventListener('DOMContentLoaded', function(){
   wire();
   try{ boot(); }catch(e){ console.error(e); }
 });
+
+/* ================= واجهة الطبقة الخارجية (الملاحة) ================= */
+window.MJD_APP = {
+  S: S,
+  map: function(){ return S.map; },
+  toast: toast,
+  points: function(){ return S.points; },
+  renderPoints: renderPoints,
+  DB: DB,
+  onPos: function(fn){ if (typeof fn === 'function') POS_LISTENERS.push(fn); }
+};
+try { if (window.MJDNav) window.MJDNav.init(window.MJD_APP); } catch (e) { console.error(e); }
 })();
 </script>
 </body>
