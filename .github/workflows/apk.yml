@@ -12,14 +12,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - uses: actions/setup-java@v4
+          node-version: '22'
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-      - run: keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass mjdradar2027 -keypass mjdradar2027 -dname CN=MJDMaps,O=MJD,L=Tanta,C=EG
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - run: npm i -g @bubblewrap/cli
+      - run: keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass mjdradar2027 -keypass mjdradar2027 -dname CN=MJDMaps,O=MJD,L=Tanta,C=EG
       - run: bubblewrap build --skipPwaValidation --signingKeyPath=./android.keystore --signingKeyAlias=android --signingKeyPassword=mjdradar2027 --keyPassword=mjdradar2027
       - uses: softprops/action-gh-release@v2
         with:
