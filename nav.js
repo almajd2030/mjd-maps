@@ -427,6 +427,7 @@
   }
   /* في وضع الأقمار الصناعية نخفي المباني المجسّمة والمسطحة — الصورة تبان نضيفة */
   var HIDE_IN_SAT = ['mjd-3d', 'building', 'building-top', 'building-outline'];
+  var BASE_VIS = {};
   function applySatLayers() {
     HIDE_IN_SAT.forEach(function (id) {
       if (!map.getLayer(id)) return;
@@ -436,6 +437,19 @@
       else vis = 'visible';
       try { map.setLayoutProperty(id, 'visibility', vis); } catch (e) {}
     });
+    /* كمان بنخفي كل طبقات الخريطة الأساسية (طرق، أراضي، ميه) في وضع الأقمار —
+       تفضل الصورة لوحدها والأسماء بس، زي جوجل */
+    try {
+      var layers = map.getStyle().layers || [];
+      for (var i = 0; i < layers.length; i++) {
+        var L = layers[i];
+        if (!L || !L.id) continue;
+        if (L.id.indexOf('mjd-') === 0) continue;
+        if (!(L.id in BASE_VIS)) BASE_VIS[L.id] = (L.layout && L.layout.visibility) || 'visible';
+        if (L.type === 'symbol') continue;
+        try { map.setLayoutProperty(L.id, 'visibility', N.satOn ? 'none' : BASE_VIS[L.id]); } catch (e) {}
+      }
+    } catch (e) {}
   }
   function toggleSat() {
     try {
