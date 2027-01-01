@@ -425,18 +425,37 @@
       var p = currentPos(); map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16), duration: 600 });
     };
   }
+  /* في وضع الأقمار الصناعية نخفي المباني المجسّمة والمسطحة — الصورة تبان نضيفة */
+  var HIDE_IN_SAT = ['mjd-3d', 'building', 'building-top', 'building-outline'];
+  function applySatLayers() {
+    HIDE_IN_SAT.forEach(function (id) {
+      if (!map.getLayer(id)) return;
+      var vis;
+      if (N.satOn) vis = 'none';
+      else if (id === 'mjd-3d') vis = document.body.classList.contains('no3d') ? 'none' : 'visible';
+      else vis = 'visible';
+      try { map.setLayoutProperty(id, 'visibility', vis); } catch (e) {}
+    });
+  }
   function toggleSat() {
     try {
       if (!map.getSource('mjd-sat')) {
         map.addSource('mjd-sat', { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 19, attribution: 'Esri World Imagery' });
-        map.addLayer({ id: 'mjd-sat', type: 'raster', source: 'mjd-sat', paint: { 'raster-opacity': 1 } }, firstSymbolLayer());
+        map.addLayer({ id: 'mjd-sat', type: 'raster', source: 'mjd-sat',
+          paint: { 'raster-opacity': 1, 'raster-saturation': -0.12, 'raster-contrast': 0.05, 'raster-brightness-max': 0.92 } },
+          firstSymbolLayer());
       }
       N.satOn = !N.satOn;
       map.setLayoutProperty('mjd-sat', 'visibility', N.satOn ? 'visible' : 'none');
+      applySatLayers();
       var b = document.getElementById('navSat'); if (b) b.classList.toggle('on', N.satOn);
+      var d = document.getElementById('nav3d'); if (d) d.classList.toggle('off', N.satOn);
+      if (N.satOn) banner('أقمار صناعية — المباني المجسّمة بتختفي عشان الصورة تبان نضيفة');
+      setTimeout(hideBanner, 3500);
     } catch (e) { console.warn('sat', e); }
   }
   function toggle3d() {
+    if (N.satOn) { banner('المباني المجسّمة بتشتغل على الخريطة العادية بس — اقفل الأقمار الصناعية الأول'); setTimeout(hideBanner, 3500); return; }
     var on = !document.body.classList.contains('no3d');
     document.body.classList.toggle('no3d', on);
     try {
@@ -482,6 +501,7 @@
       + '.navctl button{width:44px;height:44px;border-radius:12px;background:rgba(21,26,33,.96);border:1px solid #2a333f;color:#eef2f7;font-size:18px;font-weight:800}'
       + '.navctl button.wide{width:auto;padding:0 10px;font-size:12px;font-weight:700;white-space:nowrap}'
       + '.navctl button.on{background:#c08a4a;color:#14181e;border-color:#c08a4a}'
+      + '.navctl button.off{opacity:.45}'
       + '.destmk .destpin{font-size:28px;line-height:1;filter:drop-shadow(0 3px 6px rgba(0,0,0,.6))}'
       + '.turnmk .turnarrow{width:30px;height:30px;border-radius:50%;background:#c08a4a;color:#14181e;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;box-shadow:0 0 0 4px rgba(192,138,74,.25)}'
       + 'body.zoomfar .maplibregl-marker{display:none}'
@@ -505,6 +525,7 @@
     style(); buildSearch(); buildControls();
     function zoomCls() { document.body.classList.toggle('zoomfar', map.getZoom() < 11); }
     map.on('zoomend', zoomCls); zoomCls();
+    map.on('style.load', function(){ setTimeout(applySatLayers, 300); });
     if (app.onPos) app.onPos(onPos);
     window.MJDNav._map = map;
   }
