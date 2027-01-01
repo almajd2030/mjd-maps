@@ -1,5 +1,5 @@
 /* خرائط المجد — عامل الخدمة: تخزين هيكل التطبيق + مربعات الخريطة للأوفلاين */
-var SHELL = 'mjd-shell-v10';
+var SHELL = 'mjd-shell-v11';
 var TILES = 'mjd-tiles-v1';
 var SHELL_FILES = [
   './', 'index.html', 'config.js', 'engine.js', 'manifest.webmanifest',
@@ -12,7 +12,8 @@ var SHELL_FILES = [
 self.addEventListener('install', function(e){
   e.waitUntil(caches.open(SHELL).then(function(c){
     return Promise.all(SHELL_FILES.map(function(u){
-      return c.add(new Request(u, {mode: u.indexOf('http')===0 ? 'no-cors' : 'same-origin'})).catch(function(){});
+      var abs = new URL(u, self.registration.scope).href;
+      return c.add(new Request(abs, {mode: u.indexOf('http')===0 ? 'no-cors' : 'same-origin'})).catch(function(){});
     }));
   }).then(function(){ return self.skipWaiting(); }));
 });
@@ -34,6 +35,20 @@ self.addEventListener('fetch', function(e){
   if (req.method !== 'GET') return;
   var url = req.url;
 
+  /* أي فتح للتطبيق (حتى بدون نت) يرجّع النسخة المحفوظة */
+  if (req.mode === 'navigate'){
+    e.respondWith(caches.open(SHELL).then(function(c){
+      return c.match('index.html', {ignoreSearch:true}).then(function(hit){
+        if (hit) return hit;
+        return fetch(req).catch(function(){
+          return new Response('<html dir="rtl"><body style="background:#0e1116;color:#e8c07a;font-family:sans-serif;text-align:center;padding:40px">خرائط المجد<br><br>افتح التطبيق مرة واحدة والنت شغال عشان يتحفظ على الجهاز.</body></html>',
+            {headers:{'Content-Type':'text/html; charset=utf-8'}});
+        });
+      });
+    }));
+    return;
+  }
+
   if (isTile(url)){
     e.respondWith(caches.open(TILES).then(function(c){
       return c.match(url).then(function(hit){
@@ -49,7 +64,7 @@ self.addEventListener('fetch', function(e){
 
   if (url.indexOf(self.location.origin) === 0 || url.indexOf('unpkg.com') >= 0){
     e.respondWith(caches.open(SHELL).then(function(c){
-      return c.match(req).then(function(hit){
+      return c.match(req, {ignoreSearch:true}).then(function(hit){
         var net = fetch(req).then(function(res){
           if (res && res.ok) c.put(req, res.clone());
           return res;
