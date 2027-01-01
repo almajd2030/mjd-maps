@@ -24,7 +24,8 @@ jobs:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - run: npm install --no-audit --no-fund @bubblewrap/cli
       - run: keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass mjdradar2027 -keypass mjdradar2027 -dname CN=MJDMaps,O=MJD,L=Tanta,C=EG
-      - run: yes | ./node_modules/.bin/bubblewrap build --skipPwaValidation --signingKeyPath=./android.keystore --signingKeyAlias=android --signingKeyPassword=mjdradar2027 --keyPassword=mjdradar2027
+      - name: build
+        run: printf 'n\nn\ny\n' | ./node_modules/.bin/bubblewrap build --skipPwaValidation --signingKeyPath=./android.keystore --signingKeyAlias=android --signingKeyPassword=mjdradar2027 --keyPassword=mjdradar2027
       - run: ls -la *.apk
       - uses: softprops/action-gh-release@v2
         with:
