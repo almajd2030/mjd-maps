@@ -5,16 +5,11 @@ on:
     branches: [ main ]
 permissions:
   contents: write
-env:
-  CI: true
 jobs:
   b:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -22,27 +17,83 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
-      - run: npm install --no-audit --no-fund @bubblewrap/cli
-      - run: keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass mjdradar2027 -keypass mjdradar2027 -dname CN=MJDMaps,O=MJD,L=Tanta,C=EG
-      - name: jdk17
+      - name: build apk
         run: |
-          echo "JAVA_HOME=$JAVA_HOME"
-          java -version 2>&1 | head -2
-          if ! grep -q 'JAVA_VERSION="17' "$JAVA_HOME/release" 2>/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq openjdk-17-jdk-headless
-          fi
-          J=$(dirname $(dirname $(readlink -f $(which javac))))
-          if ! grep -q 'JAVA_VERSION="17' "$J/release" 2>/dev/null; then J=/usr/lib/jvm/java-17-openjdk-amd64; fi
-          echo "JDK=$J"
-          head -3 "$J/release"
-          mkdir -p "$HOME/.bubblewrap"
-          printf '{"jdkPath":"%s","androidSdkPath":"%s"}' "$J" "${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > "$HOME/.bubblewrap/config.json"
-          cat "$HOME/.bubblewrap/config.json"
-      - name: build
-        run: ./node_modules/.bin/bubblewrap build --skipPwaValidation --signingKeyPath=./android.keystore --signingKeyAlias=android --signingKeyPassword=mjdradar2027 --keyPassword=mjdradar2027 < /dev/null
-      - run: ls -la *.apk
+          set -eux
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT="$SDK/build-tools/34.0.0"
+          PLAT="$SDK/platforms/android-34/android.jar"
+          rm -rf app && mkdir -p app/res/values app/res/mipmap-xxxhdpi app/gen app/classes app/out app/src/com/almajd/maps
+          cp icon-512.png app/res/mipmap-xxxhdpi/icon.png || cp icon-192.png app/res/mipmap-xxxhdpi/icon.png || cp logo-medal.png app/res/mipmap-xxxhdpi/icon.png
+          cat > app/res/values/strings.xml <<'XEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+            <string name="app_name">خرائط المجد</string>
+          </resources>
+          XEOF
+          cat > app/AndroidManifest.xml <<'XEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.almajd.maps" android:versionCode="1" android:versionName="1.0">
+            <uses-permission android:name="android.permission.INTERNET" />
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+            <application android:label="@string/app_name" android:icon="@mipmap/icon">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.Material.NoActionBar">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          XEOF
+          cat > app/src/com/almajd/maps/MainActivity.java <<'XEOF'
+          package com.almajd.maps;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.GeolocationPermissions;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          public class MainActivity extends Activity {
+            private WebView w;
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != 0) {
+                requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION}, 1);
+              }
+              w = new WebView(this);
+              WebSettings s = w.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setDatabaseEnabled(true);
+              s.setGeolocationEnabled(true);
+              s.setMediaPlaybackRequiresUserGesture(false);
+              w.setWebViewClient(new WebViewClient());
+              w.setWebChromeClient(new WebChromeClient() {
+                @Override public void onGeolocationPermissionsShowPrompt(String o, GeolocationPermissions.Callback c) {
+                  c.invoke(o, true, false);
+                }
+              });
+              setContentView(w);
+              w.loadUrl("https://almajd2030.github.io/mjd-maps/");
+            }
+            @Override public void onBackPressed() {
+              if (w != null && w.canGoBack()) { w.goBack(); } else { super.onBackPressed(); }
+            }
+          }
+          XEOF
+          "$BT/aapt2" compile --dir app/res -o app/out/res.zip
+          "$BT/aapt2" link -o app/out/base.apk -I "$PLAT" --manifest app/AndroidManifest.xml -R app/out/res.zip --java app/gen --min-sdk-version 23 --target-sdk-version 34 --version-code 1 --version-name 1.0
+          javac -nowarn -source 8 -target 8 -bootclasspath "$PLAT" -d app/classes app/src/com/almajd/maps/MainActivity.java app/gen/com/almajd/maps/R.java
+          "$BT/d8" --lib "$PLAT" --min-api 23 --output app/out app/classes/com/almajd/maps/*.class
+          ( cd app/out && zip -q base.apk classes.dex )
+          "$BT/zipalign" -f 4 app/out/base.apk app/out/aligned.apk
+          keytool -genkeypair -v -keystore app/out/ks.jks -alias almajd -keyalg RSA -keysize 2048 -validity 10000 -storepass mjdradar2027 -keypass mjdradar2027 -dname "CN=Almajd Maps, O=Almajd, L=Tanta, C=EG"
+          "$BT/apksigner" sign --ks app/out/ks.jks --ks-pass pass:mjdradar2027 --key-pass pass:mjdradar2027 --out almajd-maps.apk app/out/aligned.apk
+          ls -la almajd-maps.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
-          files: "*.apk"
+          files: almajd-maps.apk
