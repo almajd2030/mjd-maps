@@ -228,7 +228,9 @@
     N.destMarker = L.marker([out.dest.lat, out.dest.lon], {
       icon: L.divIcon({ className: 'destmk', html: '<div class="destpin">📍</div>', iconSize: [34, 34], iconAnchor: [17, 30] })
     }).addTo(map);
-    try { map.fitBounds(N.line.getBounds(), { padding: [40, 90] }); } catch (e) {}
+    try {
+      map.fitBounds(N.line.getBounds(), { paddingTopLeft: [40, 130], paddingBottomRight: [40, 380] });
+    } catch (e) {}
   }
 
   function countRadars(out) {
@@ -277,20 +279,31 @@
   function startNav() {
     N.active = true; N.stepIdx = -1; N.spoke = {};
     document.body.classList.add('navmode');
+    var p = currentPos();
+    map.setView([p.lat, p.lon], 17);
+    showNext('ابدأ السواقة', '');
     banner('ابدأ السواقة — هقولّك التحويلات');
     setTimeout(hideBanner, 3000);
   }
+
+  /* شريط التحويلة الجاية (ثابت أثناء الملاحة) */
+  function showNext(main, sub) {
+    if (!next) { next = el('div', 'navnext'); document.body.appendChild(next); }
+    next.innerHTML = '<div class="nni">↱</div><div><b>' + main + '</b><small>' + (sub || '') + '</small></div>';
+    next.classList.add('show');
+  }
+  function hideNext() { if (next) next.classList.remove('show'); }
 
   function clearRoute() {
     N.active = false; N.route = null; N.steps = []; N.dest = null;
     if (N.line) { map.removeLayer(N.line); N.line = null; }
     if (N.line2) { map.removeLayer(N.line2); N.line2 = null; }
     if (N.destMarker) { map.removeLayer(N.destMarker); N.destMarker = null; }
-    hideCard(); document.body.classList.remove('navmode'); hideBanner();
+    hideCard(); hideNext(); document.body.classList.remove('navmode'); hideBanner();
   }
 
   /* ================= بانر التحويلات ================= */
-  var bn;
+  var bn, next;
   function banner(txt) {
     if (!bn) { bn = el('div', 'navbanner'); document.body.appendChild(bn); }
     bn.textContent = txt; bn.classList.add('show');
@@ -351,6 +364,10 @@
       N.stepIdx = idx;
       var txt = stepText(cur);
       if (cur.maneuver && cur.maneuver.type !== 'depart') { banner(txt); speak(txt); }
+    }
+    if (cur && cur.maneuver && cur.maneuver.location) {
+      var dn = E.haversine ? E.haversine({ lat: lat, lon: lon }, { lat: cur.maneuver.location[1], lon: cur.maneuver.location[0] }) : null;
+      if (dn != null) showNext(stepText(cur), dn < 20 ? 'دلوقتي' : ('بعد ' + fmtDist(dn)));
     }
     /* تنبيه قبل التحويل */
     var m2 = cur && cur.maneuver;
@@ -426,7 +443,14 @@
       + '.destmk .destpin{font-size:26px;line-height:1;filter:drop-shadow(0 3px 6px rgba(0,0,0,.6))}'
       + '.satlayer{filter:none}'
       + 'body.navmode #fab,body.navmode .navctl{bottom:calc(env(safe-area-inset-bottom) + 96px)}'
-      + 'body.navmode #fab{display:none}';
+      + 'body.navmode #fab{display:none}'
+      + '.navnext{position:fixed;top:calc(env(safe-area-inset-top) + 108px);right:8px;left:8px;z-index:695;display:none;align-items:center;gap:10px;background:rgba(21,26,33,.98);border:1px solid #3a4654;border-radius:14px;padding:10px 12px;box-shadow:0 6px 22px rgba(0,0,0,.5)}'
+      + '.navnext.show{display:flex}'
+      + '.navnext .nni{width:34px;height:34px;border-radius:10px;background:#c08a4a;color:#14181e;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800}'
+      + '.navnext b{display:block;font-size:14.5px;color:#fff}'
+      + '.navnext small{color:#e8c07a;font-size:12px}'
+      + 'body.zoomfar .leaflet-marker-icon{display:none}'
+      + 'body.zoomfar .leaflet-marker-icon.usermk{display:block}';
     var s = document.createElement('style');
     s.id = 'navcss'; s.textContent = css;
     document.head.appendChild(s);
@@ -438,6 +462,8 @@
     map = app.map && app.map();
     if (!map) { setTimeout(function () { init(a); }, 500); return; }
     style(); buildSearch(); buildControls();
+    function zoomCls(){ document.body.classList.toggle('zoomfar', map.getZoom() < 9); }
+    map.on('zoomend', zoomCls); zoomCls();
     if (app.onPos) app.onPos(onPos);
   }
 
