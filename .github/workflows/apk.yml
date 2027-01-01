@@ -5,6 +5,8 @@ on:
     branches: [ main ]
 permissions:
   contents: write
+env:
+  CI: true
 jobs:
   b:
     runs-on: ubuntu-latest
@@ -20,9 +22,10 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
-      - run: npm i -g @bubblewrap/cli
+      - run: npm install --no-audit --no-fund @bubblewrap/cli
       - run: keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass mjdradar2027 -keypass mjdradar2027 -dname CN=MJDMaps,O=MJD,L=Tanta,C=EG
-      - run: bubblewrap build --skipPwaValidation --signingKeyPath=./android.keystore --signingKeyAlias=android --signingKeyPassword=mjdradar2027 --keyPassword=mjdradar2027
+      - run: ./node_modules/.bin/bubblewrap build --skipPwaValidation --signingKeyPath=./android.keystore --signingKeyAlias=android --signingKeyPassword=mjdradar2027 --keyPassword=mjdradar2027
+      - run: ls -la *.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
