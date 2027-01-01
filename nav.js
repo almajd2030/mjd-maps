@@ -445,6 +445,7 @@
         var L = layers[i];
         if (!L || !L.id) continue;
         if (L.id.indexOf('mjd-') === 0) continue;
+        if (HIDE_IN_SAT.indexOf(L.id) >= 0) continue;
         if (!(L.id in BASE_VIS)) BASE_VIS[L.id] = (L.layout && L.layout.visibility) || 'visible';
         if (L.type === 'symbol') continue;
         try { map.setLayoutProperty(L.id, 'visibility', N.satOn ? 'none' : BASE_VIS[L.id]); } catch (e) {}
