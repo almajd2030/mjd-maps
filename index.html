@@ -22,6 +22,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",system-ui,-apple-system,sans-serif;}
 #map{position:absolute;inset:0;background:#0b0e12;z-index:1}
 .leaflet-container{background:#0b0e12}
+.darkfilter{filter:invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.75)}
 .leaflet-control-attribution{background:rgba(10,12,16,.78)!important;color:#9aa6b6!important;
   font-size:9.5px!important;padding:2px 6px!important;border-radius:6px 0 0 0}
 .leaflet-control-attribution a{color:#c9a86a!important}
@@ -282,8 +283,13 @@ var DB = (function(){
 })();
 
 /* ================= الخريطة ================= */
+var DEFAULT_TILES = [
+  'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
+];
 function tileTemplates(){
-  return (CFG.tiles && CFG.tiles.length) ? CFG.tiles : [CFG.tileFallback || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'];
+  if (CFG.tiles && CFG.tiles.length) return CFG.tiles;
+  return DEFAULT_TILES;
 }
 function initMap(){
   S.map = L.map('map', {zoomControl:false, attributionControl:true, preferCanvas:false})
