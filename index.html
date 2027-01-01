@@ -132,6 +132,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   background:#1e2630;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:13px;text-align:center;
   opacity:0;transform:translateY(10px);transition:.25s;pointer-events:none}
 #toast.show{opacity:1;transform:translateY(0)}
+.usermk{background:none;border:0}
+.usermk .uv{width:44px;height:44px;display:flex;align-items:center;justify-content:center;
+  transform-origin:50% 50%;transition:transform .35s linear;filter:drop-shadow(0 0 6px rgba(232,192,122,.55))}
+#speedo .arrow{display:none}
 .mk{display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:11px;
   box-shadow:0 2px 8px rgba(0,0,0,.65)}
 </style>
@@ -312,10 +316,31 @@ function initMap(){
       });
     }
   });
+  S.userMarker = L.marker([30.788,31.001], {icon:userIcon(), zIndexOffset:1000, interactive:false}).addTo(S.map);
   S.layers.radar = L.layerGroup().addTo(S.map);
   S.layers.checkpoint = L.layerGroup().addTo(S.map);
   S.map.on('click', function(){ hideCard(); });
 }
+
+var CAR_SVG = '<svg viewBox="0 0 44 76" width="44" height="76" xmlns="http://www.w3.org/2000/svg">' +
+  '<defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1">' +
+  '<stop offset="0" stop-color="#e9edf2"/><stop offset="0.5" stop-color="#b9c2cc"/><stop offset="1" stop-color="#8d97a3"/></linearGradient></defs>' +
+  '<ellipse cx="22" cy="40" rx="16" ry="34" fill="rgba(0,0,0,.45)"/>' +
+  '<rect x="6" y="8" width="7" height="12" rx="3" fill="#20262e"/><rect x="31" y="8" width="7" height="12" rx="3" fill="#20262e"/>' +
+  '<rect x="6" y="56" width="7" height="12" rx="3" fill="#20262e"/><rect x="31" y="56" width="7" height="12" rx="3" fill="#20262e"/>' +
+  '<path d="M22 3c7 0 12 4 13 11l1 12v34c0 7-6 12-14 12s-14-5-14-12V26l1-12C10 7 15 3 22 3z" fill="url(#cg)" stroke="#f2f6fb" stroke-width="1.6"/>' +
+  '<path d="M13 26h18v11H13z" fill="#2b333d" opacity=".85"/>' +
+  '<path d="M13 47h18v13H13z" fill="#2b333d" opacity=".55"/>' +
+  '<path d="M22 8v6" stroke="#c08a4a" stroke-width="2.2" stroke-linecap="round"/>' +
+  '<rect x="17" y="34" width="10" height="2.4" rx="1.2" fill="#c08a4a"/>' +
+  '</svg>';
+var PED_SVG = '<svg viewBox="0 0 44 44" width="34" height="34" xmlns="http://www.w3.org/2000/svg">' +
+  '<circle cx="22" cy="22" r="15" fill="rgba(0,0,0,.35)"/>' +
+  '<circle cx="22" cy="14" r="5.5" fill="#e9edf2" stroke="#c08a4a" stroke-width="1.6"/>' +
+  '<path d="M22 21c-5 0-8 3-8 8v6h16v-6c0-5-3-8-8-8z" fill="#e9edf2" stroke="#c08a4a" stroke-width="1.6"/>' +
+  '</svg>';
+
+function userIcon(){ return L.divIcon({className:'usermk', iconSize:[44,44], iconAnchor:[22,22], html:'<div class="uv" id="uvInner">'+CAR_SVG+'</div>'}); }
 
 function markerIcon(state, type){
   var col = STATE_COLOR[state] || '#4aa3ff';
@@ -431,10 +456,19 @@ function tickAlerts(pos){
 function setPos(lat, lon, speedKmh, heading, acc){
   S.pos = {lat:lat, lon:lon, speedKmh:speedKmh, heading:heading, acc:acc};
   $('spd').textContent = Math.round(speedKmh || 0);
-  if (heading !== null && heading !== undefined){
-    $('arrow').style.transform = 'rotate(' + heading + 'deg)';
-    $('arrow').style.display = 'block';
-  } else $('arrow').style.display = 'none';
+  var walking = (speedKmh || 0) < 8;
+  var inner = document.getElementById('uvInner');
+  if (S.userMarker){
+    S.userMarker.setLatLng([lat,lon]);
+    if (inner){
+      if (S._walking !== walking){
+        S._walking = walking;
+        inner.innerHTML = walking ? PED_SVG : CAR_SVG;
+        inner = document.getElementById('uvInner');
+      }
+      if (heading !== null && heading !== undefined) inner.style.transform = 'rotate(' + heading + 'deg)';
+    }
+  }
   if (S.map && !S._followed){ S.map.setView([lat,lon], Math.max(S.map.getZoom(), 15)); S._followed = true; }
   tickAlerts(S.pos);
 }
