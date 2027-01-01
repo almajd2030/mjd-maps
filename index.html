@@ -191,6 +191,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   <button class="opt" id="mRouteA"><span class="em">🛣</span><div>تحميل مسار طنطا ↔ الإسكندرية<small>عبر كفر الزيات ودمنهور</small></div></button>
   <button class="opt" id="mSim"><span class="em">▶</span><div>محاكاة قيادة (تجربة التنبيه)<small>مشية افتراضية في طنطا تعدّي على رادار</small></div></button>
   <button class="opt" id="mSound"><span class="em">🔔</span><div>جرّب الصوت والاهتزاز<small>تتأكد إن التنبيه مسموع على جهازك</small></div></button>
+  <button class="opt" id="mFix"><span class="em">📍</span><div>أماكن محتاجة تحديد<small id="fixCount">—</small></div></button>
   <button class="opt" id="mAbout"><span class="em">ⓘ</span><div>عن التطبيق والبيانات<small>المصادر، الترخيص، عدد النقط</small></div></button>
   <button class="close2" id="mClose">إغلاق</button>
 </div></div>
@@ -224,6 +225,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   <h2>عن التطبيق والبيانات</h2>
   <div id="aboutBody"></div>
   <button class="close2" id="aboutClose">إغلاق</button>
+</div></div>
+
+<div class="sheet" id="fixSheet"><div class="box">
+  <div class="grab"></div>
+  <h2>أماكن محتاجة تحديد</h2>
+  <p>أسماء اتذكرت في الأخبار بس من غير إحداثيات موثوقة. اختار الاسم، وبعدها دوس على الخريطة عند المكان بالظبط.</p>
+  <div id="fixList"></div>
+  <button class="close2" id="fixClose">إغلاق</button>
 </div></div>
 
 <div id="toast"></div>
@@ -869,6 +878,9 @@ function wire(){
     unlockAudio(); playVoice('speed_fixed', 500); vibrate([120,80,120]);
     toast('لو سمعت «يا أستاذ محمود» يبقى الصوت شغال');
   };
+  $('fixClose').onclick = function(){ $('fixSheet').classList.remove('show'); };
+  $('mFix').onclick = function(){ $('menuSheet').classList.remove('show'); buildFixList(); $('fixSheet').classList.add('show'); };
+  try{ buildFixList(); }catch(e){}
   $('mAbout').onclick = function(){ $('menuSheet').classList.remove('show'); buildAbout(); $('aboutSheet').classList.add('show'); };
 }
 
@@ -903,6 +915,61 @@ function addPoint(type){
       body:JSON.stringify({type:type, lat:p.lat, lon:p.lon, device_id:S.deviceId, ttl_min:LIVE_TTL_MIN})}).catch(function(){});
   }
   toast('اتسجلت — محتاجة تأكيد شخصين');
+}
+
+/* ================= أماكن محتاجة تحديد ================= */
+var FIX_LIST = [
+  {id:'news-x85', name:'دائري طنطا', type:'speed_fixed'},
+  {id:'news-x88', name:'سيدي عبد الله — طنطا', type:'speed_fixed'},
+  {id:'news-x86', name:'ميدان الساعة — طنطا', type:'speed_fixed'},
+  {id:'news-x7',  name:'كارفور المقطم', type:'speed_fixed'},
+  {id:'news-x41', name:'طريق القاهرة — العين السخنة', type:'speed_fixed'},
+  {id:'news-x42', name:'طريق القاهرة — الإسكندرية الصحراوي', type:'speed_fixed'},
+  {id:'news-x47', name:'طريق القاهرة — الإسماعيلية الصحراوي', type:'speed_fixed'},
+  {id:'news-x93', name:'طريق الإسكندرية الصحراوي', type:'speed_fixed'}
+];
+function fixDone(){
+  try{ return JSON.parse(localStorage.getItem('mjd-fix-done') || '{}'); }catch(e){ return {}; }
+}
+function buildFixList(){
+  var box = $('fixList'); if (!box) return;
+  var done = fixDone(), left = 0;
+  box.innerHTML = '';
+  FIX_LIST.forEach(function(it){
+    if (done[it.id]) return;
+    left++;
+    var b = document.createElement('button');
+    b.className = 'opt';
+    b.innerHTML = '<span class="em">📍</span><div>' + it.name + '<small>دوس عشان تحددها على الخريطة</small></div>';
+    b.onclick = function(){ startPin(it); };
+    box.appendChild(b);
+  });
+  if (!left) box.innerHTML = '<p>خلصت كل الأماكن — شكرًا يا أستاذ محمود.</p>';
+  if ($('fixCount')) $('fixCount').textContent = left ? (left + ' مكان مستني تحديد') : 'خلصوا كلهم';
+}
+function startPin(it){
+  $('fixSheet').classList.remove('show');
+  toast('دوس على الخريطة عند «' + it.name + '»', 4000);
+  S.map.once('click', function(e){
+    var p = {
+      id:'u-' + Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+      type: it.type || 'speed_fixed',
+      lat:+e.latlng.lat.toFixed(6), lon:+e.latlng.lng.toFixed(6),
+      name: it.name, road:'', maxspeed:null,
+      source_name:'تحديد المستخدم', source_url:'', source_kind:'user',
+      precision:'exact', state:'pending', conf:0, rej:0,
+      updated_at:new Date().toISOString().slice(0,10), local:true, fix_id:it.id
+    };
+    S.points.set(p.id, p);
+    DB.put('points', p);
+    renderPoints();
+    queueOp({kind:'point', id:p.id, type:p.type, lat:p.lat, lon:p.lon, name:p.name});
+    var d = fixDone(); d[it.id] = p.id;
+    try{ localStorage.setItem('mjd-fix-done', JSON.stringify(d)); }catch(err){}
+    buildFixList();
+    toast('تم تحديد «' + it.name + '» — محتاج تأكيد شخص تاني');
+    showCard(p);
+  });
 }
 
 function vote(p, v){
