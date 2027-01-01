@@ -443,13 +443,16 @@ var ALERT_AUDIO = {
 var audioPool = {};
 function ensureAudioCached(){
   if (!('caches' in window)) return;
-  caches.open('mjd-shell-v5').then(function(c){
+  caches.keys().then(function(names){
+    var shell = names.filter(function(n){ return n.indexOf('mjd-shell') === 0; }).sort().pop() || 'mjd-shell-v1';
+    return caches.open(shell).then(function(c){
     Object.keys(ALERT_AUDIO).forEach(function(k){
       var u = ALERT_AUDIO[k];
       c.match(u).then(function(hit){
         if (hit) return;
         return fetch(u).then(function(r){ if (r && r.ok) return c.put(u, r.clone()); }).catch(function(){});
       }).catch(function(){});
+    });
     });
   }).catch(function(){});
 }
