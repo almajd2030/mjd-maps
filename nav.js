@@ -260,7 +260,7 @@
     N.active = true; N.stepIdx = -1; N.spoke = {};
     document.body.classList.add('navmode');
     var p = currentPos();
-    map.easeTo({ center: [p.lon, p.lat], zoom: 17, pitch: 60, bearing: N.heading || 0, duration: 900 });
+    map.easeTo({ center: [p.lon, p.lat], zoom: 17, pitch: 60, bearing: N.heading || 0, duration: 900, padding: { top: Math.round(window.innerHeight * 0.30), bottom: 0, left: 0, right: 0 } });
     showNext('ابدأ السواقة', '');
     banner('ابدأ السواقة — هقولّك التحويلات');
     setTimeout(hideBanner, 3000);
@@ -327,7 +327,8 @@
     var now = Date.now();
     if (now - N.lastPose < 900) return;
     N.lastPose = now;
-    var opt = { center: [lon, lat], zoom: 17, pitch: 60, duration: 700 };
+    var pad = { top: Math.round(window.innerHeight * 0.30), bottom: 0, left: 0, right: 0 };
+    var opt = { center: [lon, lat], zoom: 17, pitch: 60, duration: 700, padding: pad };
     if (N.heading != null) opt.bearing = N.heading;
     map.easeTo(opt);
   }
