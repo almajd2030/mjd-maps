@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{
   --bg:#0e1116; --panel:#151a21; --panel2:#1b222b; --line:#2a333f;
@@ -237,7 +237,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 
 <div id="toast"></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="config.js"></script>
 <script src="nav.js?v=3"></script>
 <script src="engine.js"></script>
@@ -312,30 +312,41 @@ function tileTemplates(){
   return DEFAULT_TILES;
 }
 function initMap(){
-  S.map = L.map('map', {zoomControl:false, attributionControl:true, preferCanvas:false})
-    .setView([30.788, 31.001], 13);
-  var tpls = tileTemplates();
-  tpls.forEach(function(tpl, i){
-    var lay = L.tileLayer(tpl, {
-      maxZoom:19, detectRetina:false, crossOrigin:true, className: i===0 ? 'mapdim' : 'mapref',
-      attribution: i===0 ? '© <a href="https://www.openstreetmap.org/copyright" target="_blank">مساهمو OpenStreetMap</a> · Esri' : ''
-    });
-    lay.addTo(S.map);
-    if (i === 0){
-      lay.on('tileerror', function(){
-        if (S._fellback) return;
-        S._fellback = true;
-        S.map.removeLayer(lay);
-        L.tileLayer(CFG.tileFallback, {maxZoom:19, className:'darkfilter',
-          attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank">مساهمو OpenStreetMap</a>'}).addTo(S.map);
-        toast('غيّرت مصدر الخريطة');
-      });
-    }
+  S.map = new maplibregl.Map({
+    container:'map',
+    style:'https://tiles.openfreemap.org/styles/dark',
+    center:[31.001, 30.788], zoom:13, pitch:0, bearing:0,
+    maxPitch:75, antialias:true, attributionControl:false
   });
-  S.userMarker = L.marker([30.788,31.001], {icon:userIcon(), zIndexOffset:1000, interactive:false}).addTo(S.map);
-  S.layers.radar = L.layerGroup().addTo(S.map);
-  S.layers.checkpoint = L.layerGroup().addTo(S.map);
+  try { S.map.addControl(new maplibregl.AttributionControl({compact:true}), 'bottom-right'); } catch(e){}
+  S.map.on('load', function(){ add3DBuildings(); });
+  S.map.on('style.load', function(){ add3DBuildings(); });
   S.map.on('click', function(){ hideCard(); });
+  S.layers.radar = [];
+  S.layers.checkpoint = [];
+  S.userMarker = new maplibregl.Marker({element:userIcon(), anchor:'center'})
+    .setLngLat([31.001, 30.788]).addTo(S.map);
+}
+
+function add3DBuildings(){
+  try{
+    if (!S.map || S.map.getLayer('mjd-3d')) return;
+    S.map.addLayer({
+      id:'mjd-3d',
+      type:'fill-extrusion',
+      source:'openmaptiles',
+      'source-layer':'building',
+      minzoom:13.5,
+      paint:{
+        'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],['get','height'],8],
+          0,'#1c222a', 30,'#252d37', 80,'#33404f', 160,'#43536a'],
+        'fill-extrusion-height':['coalesce',['get','render_height'],['get','height'],8],
+        'fill-extrusion-base':['coalesce',['get','render_min_height'],0],
+        'fill-extrusion-opacity':0.96,
+        'fill-extrusion-vertical-gradient':true
+      }
+    });
+  }catch(e){ console.warn('3d-buildings', e); }
 }
 
 var CAR_SVG = '<svg viewBox="0 0 44 76" width="44" height="76" xmlns="http://www.w3.org/2000/svg">' +
@@ -356,16 +367,20 @@ var PED_SVG = '<svg viewBox="0 0 44 44" width="34" height="34" xmlns="http://www
   '<path d="M22 21c-5 0-8 3-8 8v6h16v-6c0-5-3-8-8-8z" fill="#e9edf2" stroke="#c08a4a" stroke-width="1.6"/>' +
   '</svg>';
 
-function userIcon(){ return L.divIcon({className:'usermk', iconSize:[44,44], iconAnchor:[22,22], html:'<div class="uv" id="uvInner">'+CAR_SVG+'</div>'}); }
+function userIcon(){
+  var d = document.createElement('div');
+  d.className = 'usermk';
+  d.innerHTML = '<div class="uv" id="uvInner">' + CAR_SVG + '</div>';
+  return d;
+}
 
 function markerIcon(state, type){
   var col = STATE_COLOR[state] || '#4aa3ff';
   var em = TYPE_EMOJI[type] || '📷';
   var size = type === 'checkpoint' ? 26 : 22;
-  return L.divIcon({
-    className:'', iconSize:[size,size], iconAnchor:[size/2,size/2],
-    html:'<div class="mk" style="width:'+size+'px;height:'+size+'px;background:'+col+'1f;border:1.5px solid '+col+';color:'+col+'">'+em+'</div>'
-  });
+  var wrap = document.createElement('div');
+  wrap.innerHTML = '<div class="mk" style="width:'+size+'px;height:'+size+'px;background:'+col+'1f;border:1.5px solid '+col+';color:'+col+'">'+em+'</div>';
+  return wrap.firstChild;
 }
 
 function pruneExpired(){
@@ -379,13 +394,19 @@ function pruneExpired(){
   if (gone) renderPoints();
 }
 function renderPoints(){
-  S.layers.radar.clearLayers(); S.layers.checkpoint.clearLayers(); S.markers.clear();
+  (S.layers.radar || []).forEach(function(m){ try{ m.remove(); }catch(e){} });
+  (S.layers.checkpoint || []).forEach(function(m){ try{ m.remove(); }catch(e){} });
+  S.layers.radar = []; S.layers.checkpoint = [];
+  S.markers = new Map();
   S.points.forEach(function(p){
     if (p.removed) return;
     var st = stateOfPoint(p);
-    var m = L.marker([p.lat,p.lon], {icon:markerIcon(st,p.type), keyboard:false, title:p.name||''});
-    m.on('click', function(){ showCard(p); });
-    m.addTo(p.type === 'checkpoint' ? S.layers.checkpoint : S.layers.radar);
+    var el = markerIcon(st, p.type);
+    el.title = p.name || '';
+    var m = new maplibregl.Marker({element:el, anchor:'center'}).setLngLat([p.lon, p.lat]);
+    el.addEventListener('click', function(e){ e.stopPropagation(); showCard(p); });
+    m.addTo(S.map);
+    (p.type === 'checkpoint' ? S.layers.checkpoint : S.layers.radar).push(m);
     S.markers.set(p.id, m);
   });
 }
@@ -548,7 +569,7 @@ function setPos(lat, lon, speedKmh, heading, acc){
   var walking = (speedKmh || 0) < 8;
   var inner = document.getElementById('uvInner');
   if (S.userMarker){
-    S.userMarker.setLatLng([lat,lon]);
+    S.userMarker.setLngLat([lon,lat]);
     if (inner){
       if (S._walking !== walking){
         S._walking = walking;
@@ -558,7 +579,7 @@ function setPos(lat, lon, speedKmh, heading, acc){
       if (heading !== null && heading !== undefined) inner.style.transform = 'rotate(' + heading + 'deg)';
     }
   }
-  if (S.map && !S._followed){ S.map.setView([lat,lon], Math.max(S.map.getZoom(), 15)); S._followed = true; }
+  if (S.map && !S._followed){ S.map.jumpTo({center:[lon,lat], zoom:Math.max(S.map.getZoom(), 15)}); S._followed = true; }
   tickAlerts(S.pos);
   for (var _i=0;_i<POS_LISTENERS.length;_i++){ try{ POS_LISTENERS[_i](lat, lon, speedKmh); }catch(e){} }
 }
