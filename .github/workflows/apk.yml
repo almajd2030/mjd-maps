@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
@@ -24,10 +24,25 @@ jobs:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - run: npm install --no-audit --no-fund @bubblewrap/cli
       - run: keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass mjdradar2027 -keypass mjdradar2027 -dname CN=MJDMaps,O=MJD,L=Tanta,C=EG
+      - name: jdk17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version 2>&1 | head -2
+          if ! grep -q 'JAVA_VERSION="17' "$JAVA_HOME/release" 2>/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq openjdk-17-jdk-headless
+          fi
+          J=$(dirname $(dirname $(readlink -f $(which javac))))
+          if ! grep -q 'JAVA_VERSION="17' "$J/release" 2>/dev/null; then J=/usr/lib/jvm/java-17-openjdk-amd64; fi
+          echo "JDK=$J"
+          head -3 "$J/release"
+          mkdir -p "$HOME/.bubblewrap"
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}' "$J" "${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > "$HOME/.bubblewrap/config.json"
+          cat "$HOME/.bubblewrap/config.json"
       - name: build
-        run: printf 'n\nn\ny\n' | ./node_modules/.bin/bubblewrap build --skipPwaValidation --signingKeyPath=./android.keystore --signingKeyAlias=android --signingKeyPassword=mjdradar2027 --keyPassword=mjdradar2027
+        run: ./node_modules/.bin/bubblewrap build --skipPwaValidation --signingKeyPath=./android.keystore --signingKeyAlias=android --signingKeyPassword=mjdradar2027 --keyPassword=mjdradar2027 < /dev/null
       - run: ls -la *.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
-          files: app-release-signed.apk
+          files: "*.apk"
