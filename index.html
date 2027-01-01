@@ -417,6 +417,25 @@ function beep(times, freq){
     }
   }catch(e){}
 }
+var SPEECH_ON = true;
+function speak(text){
+  if (!SPEECH_ON) return;
+  try{
+    if (!('speechSynthesis' in window)) return;
+    var vs = window.speechSynthesis.getVoices() || [];
+    var ar = vs.filter(function(v){ return /^ar/i.test(v.lang || ''); });
+    if (!ar.length) return;                 // مفيش صوت عربي → نكمل بنغمة واهتزاز
+    var u = new SpeechSynthesisUtterance(text);
+    var eg = ar.filter(function(v){ return /EG|Egypt|مصر/i.test((v.lang||'') + ' ' + (v.name||'')); })[0];
+    u.voice = eg || ar[0];
+    u.lang = u.voice.lang || 'ar-EG';
+    u.rate = 1; u.pitch = 1; u.volume = 0.85;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+if ('speechSynthesis' in window){ try{ window.speechSynthesis.onvoiceschanged = function(){}; }catch(e){} }
+
 function vibrate(pattern){ try{ if (navigator.vibrate) navigator.vibrate(pattern); }catch(e){} }
 
 /* ================= التنبيه ================= */
@@ -432,6 +451,9 @@ function fireAlert(p, level, dist){
   el._h = setTimeout(function(){ el.classList.remove('show'); }, 7000);
   beep(near?3:2, near?1200:880);
   vibrate(near?[180,90,180,90,260]:[120,80,120]);
+  var speechType = {speed_fixed:'رادار سرعة', speed_avg:'رادار متوسط سرعة', signal:'كاميرا إشارة',
+                    junction:'كاميرا تقاطع', checkpoint:'ارتكاز أمني', traffic:'زحمة', accident:'حادثة'}[p.type] || 'تنبيه';
+  speak('يا أستاذ محمود، ' + speechType + ' على ' + Math.round(dist/50)*50 + ' متر.');
 }
 
 function tickAlerts(pos){
