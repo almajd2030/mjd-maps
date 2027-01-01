@@ -23,6 +23,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #map{position:absolute;inset:0;background:#0b0e12;z-index:1}
 .leaflet-container{background:#0b0e12}
 .darkfilter{filter:invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.75)}
+.mapdim{filter:brightness(.42) contrast(1.28) saturate(.55)}
+.mapref{filter:brightness(.72) contrast(1.1) saturate(.6)}
 .leaflet-control-attribution{background:rgba(10,12,16,.78)!important;color:#9aa6b6!important;
   font-size:9.5px!important;padding:2px 6px!important;border-radius:6px 0 0 0}
 .leaflet-control-attribution a{color:#c9a86a!important}
@@ -301,7 +303,7 @@ function initMap(){
   var tpls = tileTemplates();
   tpls.forEach(function(tpl, i){
     var lay = L.tileLayer(tpl, {
-      maxZoom:19, detectRetina:false, crossOrigin:true,
+      maxZoom:19, detectRetina:false, crossOrigin:true, className: i===0 ? 'mapdim' : 'mapref',
       attribution: i===0 ? '© <a href="https://www.openstreetmap.org/copyright" target="_blank">مساهمو OpenStreetMap</a> · Esri' : ''
     });
     lay.addTo(S.map);
