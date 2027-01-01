@@ -85,7 +85,7 @@ jobs:
           }
           XEOF
           "$BT/aapt2" compile --dir app/res -o app/out/res.zip
-          "$BT/aapt2" link -o app/out/base.apk -I "$PLAT" --manifest app/AndroidManifest.xml -R app/out/res.zip --java app/gen --min-sdk-version 23 --target-sdk-version 34 --version-code 1 --version-name 1.0
+          "$BT/aapt2" link -o app/out/base.apk -I "$PLAT" --manifest app/AndroidManifest.xml app/out/res.zip --java app/gen --min-sdk-version 23 --target-sdk-version 34 --version-code 1 --version-name 1.0
           javac -nowarn -source 8 -target 8 -bootclasspath "$PLAT" -d app/classes app/src/com/almajd/maps/MainActivity.java app/gen/com/almajd/maps/R.java
           "$BT/d8" --lib "$PLAT" --min-api 23 --output app/out app/classes/com/almajd/maps/*.class
           ( cd app/out && zip -q base.apk classes.dex )
