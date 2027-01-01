@@ -417,24 +417,50 @@ function beep(times, freq){
     }
   }catch(e){}
 }
-var SPEECH_ON = true;
-function speak(text){
-  if (!SPEECH_ON) return;
-  try{
-    if (!('speechSynthesis' in window)) return;
-    var vs = window.speechSynthesis.getVoices() || [];
-    var ar = vs.filter(function(v){ return /^ar/i.test(v.lang || ''); });
-    if (!ar.length) return;                 // مفيش صوت عربي → نكمل بنغمة واهتزاز
-    var u = new SpeechSynthesisUtterance(text);
-    var eg = ar.filter(function(v){ return /EG|Egypt|مصر/i.test((v.lang||'') + ' ' + (v.name||'')); })[0];
-    u.voice = eg || ar[0];
-    u.lang = u.voice.lang || 'ar-EG';
-    u.rate = 1; u.pitch = 1; u.volume = 0.85;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-  }catch(e){}
+var ALERT_AUDIO = {
+  radar500: 'mjd-alert-radar-500.mp3',
+  radar200: 'mjd-alert-radar-200.mp3',
+  check500: 'mjd-alert-check-500.mp3',
+  check200: 'mjd-alert-check-200.mp3'
+};
+var audioPool = {};
+function preloadAlerts(){
+  Object.keys(ALERT_AUDIO).forEach(function(k){
+    try{
+      var a = new Audio(ALERT_AUDIO[k]);
+      a.preload = 'auto'; a.volume = 0.92;
+      audioPool[k] = a;
+    }catch(e){}
+  });
 }
-if ('speechSynthesis' in window){ try{ window.speechSynthesis.onvoiceschanged = function(){}; }catch(e){} }
+var _unlocked = false;
+function unlockAudio(){
+  if (_unlocked) return;
+  _unlocked = true;
+  Object.keys(audioPool).forEach(function(k){
+    var a = audioPool[k];
+    try{
+      a.muted = true;
+      var pr = a.play();
+      if (pr && pr.then){
+        pr.then(function(){ try{ a.pause(); a.currentTime = 0; }catch(e){} a.muted = false; })
+          .catch(function(){ a.muted = false; });
+      } else { try{ a.pause(); }catch(e){} a.muted = false; }
+    }catch(e){}
+  });
+}
+function playVoice(type, level){
+  var fam = (type === 'checkpoint') ? 'check' : 'radar';
+  var key = fam + (level <= 200 ? '200' : '500');
+  var a = audioPool[key] || audioPool[fam + '500'] || audioPool.radar500;
+  if (!a) { beep(2, 880); return false; }
+  try{
+    a.currentTime = 0;
+    var pr = a.play();
+    if (pr && pr.catch) pr.catch(function(){ beep(2, 880); });
+    return true;
+  }catch(e){ beep(2, 880); return false; }
+}
 
 function vibrate(pattern){ try{ if (navigator.vibrate) navigator.vibrate(pattern); }catch(e){} }
 
@@ -449,11 +475,8 @@ function fireAlert(p, level, dist){
   el.classList.add('show');
   clearTimeout(el._h);
   el._h = setTimeout(function(){ el.classList.remove('show'); }, 7000);
-  beep(near?3:2, near?1200:880);
+  playVoice(p.type, level);
   vibrate(near?[180,90,180,90,260]:[120,80,120]);
-  var speechType = {speed_fixed:'رادار سرعة', speed_avg:'رادار متوسط سرعة', signal:'كاميرا إشارة',
-                    junction:'كاميرا تقاطع', checkpoint:'ارتكاز أمني', traffic:'زحمة', accident:'حادثة'}[p.type] || 'تنبيه';
-  speak('يا أستاذ محمود، ' + speechType + ' على ' + Math.round(dist/50)*50 + ' متر.');
 }
 
 function tickAlerts(pos){
@@ -684,8 +707,12 @@ function boot(){
     buildAbout();
   }).catch(function(e){ console.error(e); });
 
+  preloadAlerts();
   startGeo();
   updateNet();
+  document.addEventListener('pointerdown', unlockAudio, {once:true});
+  document.addEventListener('touchstart', unlockAudio, {once:true});
+  document.addEventListener('click', unlockAudio, {once:true});
   window.addEventListener('online', function(){ updateNet(); syncNow(); flushQueue(); });
   window.addEventListener('offline', updateNet);
   setInterval(function(){ if (navigator.onLine){ syncNow(); } }, 120000);
@@ -770,8 +797,8 @@ function wire(){
   $('mSim').onclick = function(){ $('menuSheet').classList.remove('show'); startSim(); };
   $('mSound').onclick = function(){
     $('menuSheet').classList.remove('show');
-    beep(2, 880); vibrate([120,80,120]);
-    toast('لو سمعت الصوت وحسّيت بالاهتزاز يبقى تمام');
+    unlockAudio(); playVoice('speed_fixed', 500); vibrate([120,80,120]);
+    toast('لو سمعت «يا أستاذ محمود» يبقى الصوت شغال');
   };
   $('mAbout').onclick = function(){ $('menuSheet').classList.remove('show'); buildAbout(); $('aboutSheet').classList.add('show'); };
 }
