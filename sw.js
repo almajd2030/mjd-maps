@@ -1,5 +1,5 @@
 /* خرائط المجد — عامل الخدمة: تخزين هيكل التطبيق + مربعات الخريطة للأوفلاين */
-var SHELL = 'mjd-shell-v3';
+var SHELL = 'mjd-shell-v4';
 var TILES = 'mjd-tiles-v1';
 var SHELL_FILES = [
   './', 'index.html', 'config.js', 'engine.js', 'manifest.webmanifest',
@@ -25,7 +25,7 @@ self.addEventListener('activate', function(e){
 });
 
 function isTile(url){
-  return url.indexOf('basemaps.cartocdn.com') >= 0 || url.indexOf('tile.openstreetmap.org') >= 0;
+  return url.indexOf('arcgisonline.com') >= 0 || url.indexOf('basemaps.cartocdn.com') >= 0 || url.indexOf('tile.openstreetmap.org') >= 0;
 }
 
 self.addEventListener('fetch', function(e){

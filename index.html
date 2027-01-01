@@ -93,11 +93,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 .b-pending{color:#d8d2ff;border-color:rgba(155,140,255,.5);background:rgba(34,28,60,.6)}
 
 /* ===== تنبيه ===== */
-#alert{position:fixed;z-index:800;top:calc(env(safe-area-inset-top) + 62px);inset-inline:12px;
+#alert{position:fixed;z-index:800;top:calc(env(safe-area-inset-top) + 62px);inset-inline:12px;visibility:hidden;
   display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;transform:translateY(-160%);transition:transform .25s;
   background:linear-gradient(135deg,#3a1013,#1a0a0c);border:1.5px solid rgba(255,77,79,.75);
   box-shadow:0 12px 40px rgba(0,0,0,.7)}
-#alert.show{transform:translateY(0);animation:pulse 1s infinite}
+#alert.show{transform:translateY(0);visibility:visible;animation:pulse 1s infinite}
 #alert.near{background:linear-gradient(135deg,#3d1f08,#1a0d05);border-color:rgba(255,170,60,.85)}
 @keyframes pulse{0%,100%{box-shadow:0 12px 40px rgba(0,0,0,.7),0 0 0 0 rgba(255,77,79,.5)}50%{box-shadow:0 12px 40px rgba(0,0,0,.7),0 0 0 8px rgba(255,77,79,0)}}
 #alert .ico{font-size:26px;line-height:1}
@@ -282,24 +282,29 @@ var DB = (function(){
 })();
 
 /* ================= الخريطة ================= */
+function tileTemplates(){
+  return (CFG.tiles && CFG.tiles.length) ? CFG.tiles : [CFG.tileFallback || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'];
+}
 function initMap(){
-  var dark = L.tileLayer(CFG.tile || 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', {
-    maxZoom:19, detectRetina:false, crossOrigin:true,
-    attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank">مساهمو OpenStreetMap</a> · © CARTO'
-  });
   S.map = L.map('map', {zoomControl:false, attributionControl:true, preferCanvas:false})
     .setView([30.788, 31.001], 13);
-  dark.addTo(S.map);
-  dark.on('tileerror', function(){
-    if (S._fellback) return;
-    S._fellback = true;
-    S.map.removeLayer(dark);
-    var osm = L.tileLayer(CFG.tileFallback || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom:19, className:'darkfilter',
-      attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank">مساهمو OpenStreetMap</a>'
-    }).addTo(S.map);
-    document.querySelectorAll('.darkfilter').forEach(function(el){});
-    toast('غيّرت مصدر الخريطة');
+  var tpls = tileTemplates();
+  tpls.forEach(function(tpl, i){
+    var lay = L.tileLayer(tpl, {
+      maxZoom:19, detectRetina:false, crossOrigin:true,
+      attribution: i===0 ? '© <a href="https://www.openstreetmap.org/copyright" target="_blank">مساهمو OpenStreetMap</a> · Esri' : ''
+    });
+    lay.addTo(S.map);
+    if (i === 0){
+      lay.on('tileerror', function(){
+        if (S._fellback) return;
+        S._fellback = true;
+        S.map.removeLayer(lay);
+        L.tileLayer(CFG.tileFallback, {maxZoom:19, className:'darkfilter',
+          attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank">مساهمو OpenStreetMap</a>'}).addTo(S.map);
+        toast('غيّرت مصدر الخريطة');
+      });
+    }
   });
   S.layers.radar = L.layerGroup().addTo(S.map);
   S.layers.checkpoint = L.layerGroup().addTo(S.map);
@@ -445,8 +450,9 @@ function startGeo(){
 var TILE_CACHE = 'mjd-tiles-v1';
 function lon2tx(lon,z){ return Math.floor((lon+180)/360*Math.pow(2,z)); }
 function lat2ty(lat,z){ var r=lat*Math.PI/180; return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*Math.pow(2,z)); }
-function tileUrl(z,x,y){
-  var tpl = CFG.tile || 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png';
+function tileUrl(z,x,y,layerIdx){
+  var tpls = tileTemplates();
+  var tpl = tpls[layerIdx || 0] || tpls[0];
   return tpl.replace('{z}',z).replace('{x}',x).replace('{y}',y).replace('{s}','a').replace('{r}','');
 }
 function tilesAround(lat, lon, radiusM, zooms){
@@ -454,7 +460,10 @@ function tilesAround(lat, lon, radiusM, zooms){
   zooms.forEach(function(z){
     var dLat = radiusM/111320, dLon = radiusM/(111320*Math.cos(lat*Math.PI/180));
     var x1=lon2tx(lon-dLon,z), x2=lon2tx(lon+dLon,z), y1=lat2ty(lat+dLat,z), y2=lat2ty(lat-dLat,z);
-    for (var x=x1;x<=x2;x++) for (var y=y1;y<=y2;y++) out[z+'/'+x+'/'+y] = {z:z,x:x,y:y};
+    for (var x=x1;x<=x2;x++) for (var y=y1;y<=y2;y++){
+      var tpls = tileTemplates();
+      for (var li=0; li<tpls.length; li++) out[li+'/'+z+'/'+x+'/'+y] = {t:li,z:z,x:x,y:y};
+    }
   });
   return out;
 }
@@ -494,7 +503,7 @@ function downloadTiles(tileMap, title, note){
         setTimeout(function(){ if (!dlState.running) $('dlSheet').classList.remove('show'); }, 2200);
         return;
       }
-      var k = keys[i], t = tileMap[k], url = tileUrl(t.z,t.x,t.y);
+      var k = keys[i], t = tileMap[k], url = tileUrl(t.z,t.x,t.y,t.t);
       i++;
       cache.match(url).then(function(hit){
         if (hit){ okc++; return; }
