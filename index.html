@@ -712,13 +712,26 @@ function boot(){
     votes.forEach(function(v){ S.votes.set(v.id, v); });
     if (pts.length){ pts.forEach(function(p){ S.points.set(p.id, p); }); renderPoints(); }
     var age = seedAt ? (Date.now() - new Date(seedAt.v).getTime()) : Infinity;
-    if (!pts.length || age > 86400000){
-      seedFromServer().then(function(data){
-        data.points.forEach(function(p){ S.points.set(p.id, p); });
-        return DB.bulkPut('points', data.points).then(function(){ return DB.put('meta', {k:'seed_at', v:new Date().toISOString()}); })
-          .then(function(){ return DB.put('meta', {k:'stats', v:data.stats}); });
-      }).then(function(){ renderPoints(); }).catch(function(){ if (!pts.length) toast('مش قادر أحمّل النقط — شغّل النت مرة واحدة'); });
-    }
+    DB.get('meta','seed_ver').then(function(ver){
+      var storedVer = ver ? ver.v : 0;
+      if (!pts.length || age > 86400000 || navigator.onLine){
+        return seedFromServer().then(function(data){
+          var changed = !pts.length || age > 86400000 || data.version !== storedVer;
+          if (!changed) return null;
+          // نمسح النقط القديمة الجاية من الملف ونسيب اللي المستخدم ضافها
+          var keepLocal = [];
+          S.points.forEach(function(p){ if (p.local || String(p.id).indexOf('u-') === 0) keepLocal.push(p); });
+          S.points.clear();
+          keepLocal.forEach(function(p){ S.points.set(p.id, p); });
+          data.points.forEach(function(p){ S.points.set(p.id, p); });
+          return DB.clear('points').then(function(){
+            return DB.bulkPut('points', keepLocal.concat(data.points));
+          }).then(function(){ return DB.put('meta', {k:'seed_at', v:new Date().toISOString()}); })
+            .then(function(){ return DB.put('meta', {k:'seed_ver', v:data.version || 1}); })
+            .then(function(){ return DB.put('meta', {k:'stats', v:data.stats}); });
+        }).then(function(){ renderPoints(); buildAbout(); });
+      }
+    }).catch(function(){ if (!pts.length) toast('مش قادر أحمّل النقط — شغّل النت مرة واحدة'); });
     buildAbout();
   }).catch(function(e){ console.error(e); });
 
