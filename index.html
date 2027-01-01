@@ -239,7 +239,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="config.js"></script>
-<script src="nav.js?v=4"></script>
+<script src="nav.js?v=5"></script>
 <script src="engine.js"></script>
 <script>
 (function(){
@@ -978,7 +978,7 @@ function startPin(it){
     var p = {
       id:'u-' + Date.now().toString(36) + Math.random().toString(36).slice(2,6),
       type: it.type || 'speed_fixed',
-      lat:+e.latlng.lat.toFixed(6), lon:+e.latlng.lng.toFixed(6),
+      lat:+e.lngLat.lat.toFixed(6), lon:+e.lngLat.lng.toFixed(6),
       name: it.name, road:'', maxspeed:null,
       source_name:'تحديد المستخدم', source_url:'', source_kind:'user',
       precision:'exact', state:'pending', conf:0, rej:0,
