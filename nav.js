@@ -38,6 +38,12 @@
       Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
   }
+  function offsetPoint(lat, lon, brgDeg, distM) {
+    var R = 6378137, br = brgDeg * Math.PI / 180, la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
+    var la2 = Math.asin(Math.sin(la) * Math.cos(distM / R) + Math.cos(la) * Math.sin(distM / R) * Math.cos(br));
+    var lo2 = lo + Math.atan2(Math.sin(br) * Math.sin(distM / R) * Math.cos(la), Math.cos(distM / R) - Math.sin(la) * Math.sin(la2));
+    return [lo2 * 180 / Math.PI, la2 * 180 / Math.PI];
+  }
   function distToSegment(p, a, b) {
     var toR = Math.PI / 180;
     var lat0 = (a[1] + b[1]) / 2 * toR;
@@ -260,7 +266,8 @@
     N.active = true; N.stepIdx = -1; N.spoke = {};
     document.body.classList.add('navmode');
     var p = currentPos();
-    map.easeTo({ center: [p.lon, p.lat], zoom: 17, pitch: 60, bearing: N.heading || 0, duration: 900, padding: { top: Math.round(window.innerHeight * 0.30), bottom: 0, left: 0, right: 0 } });
+    var hd0 = N.heading || 0;
+    map.easeTo({ center: offsetPoint(p.lat, p.lon, hd0, 110), zoom: 17, pitch: 60, bearing: hd0, duration: 900 });
     showNext('ابدأ السواقة', '');
     banner('ابدأ السواقة — هقولّك التحويلات');
     setTimeout(hideBanner, 3000);
@@ -327,10 +334,9 @@
     var now = Date.now();
     if (now - N.lastPose < 900) return;
     N.lastPose = now;
-    var pad = { top: Math.round(window.innerHeight * 0.30), bottom: 0, left: 0, right: 0 };
-    var opt = { center: [lon, lat], zoom: 17, pitch: 60, duration: 700, padding: pad };
-    if (N.heading != null) opt.bearing = N.heading;
-    map.easeTo(opt);
+    var hd = (N.heading != null) ? N.heading : (map.getBearing() || 0);
+    var ctr = offsetPoint(lat, lon, hd, 110);
+    map.easeTo({ center: ctr, zoom: 17, pitch: 60, bearing: hd, duration: 700 });
   }
 
   function reroute(lat, lon) {
