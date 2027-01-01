@@ -3,7 +3,13 @@
 (function () {
   if (typeof window === 'undefined' || !window.L) return;
   var L = window.L;
-  var E = window.MJDEngine || {};
+  function hav(lat1, lon1, lat2, lon2) {
+    var R = 6371000, r = Math.PI / 180;
+    var dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
   var app = null, map = null;
 
   var N = {
@@ -349,14 +355,14 @@
   }
 
   function advanceStep(lat, lon) {
+    window.__navdbg = (window.__navdbg || 0) + 1;
     var steps = N.steps;
     if (!steps || !steps.length) return;
     /* أحدث خطوة لسه قدامنا */
     var idx = 0, best = Infinity;
     for (var i = 0; i < steps.length; i++) {
       var m = steps[i].maneuver; if (!m || !m.location) continue;
-      var d = E.haversine ? E.haversine({ lat: lat, lon: lon }, { lat: m.location[1], lon: m.location[0] })
-        : distToSegment([lon, lat], [lon, lat], m.location);
+      var d = hav(lat, lon, m.location[1], m.location[0]);
       if (d < best) { best = d; idx = i; }
     }
     var cur = steps[idx];
@@ -366,20 +372,20 @@
       if (cur.maneuver && cur.maneuver.type !== 'depart') { banner(txt); speak(txt); }
     }
     if (cur && cur.maneuver && cur.maneuver.location) {
-      var dn = E.haversine ? E.haversine({ lat: lat, lon: lon }, { lat: cur.maneuver.location[1], lon: cur.maneuver.location[0] }) : null;
-      if (dn != null) showNext(stepText(cur), dn < 20 ? 'دلوقتي' : ('بعد ' + fmtDist(dn)));
+      var dn = hav(lat, lon, cur.maneuver.location[1], cur.maneuver.location[0]);
+      showNext(stepText(cur), dn < 20 ? 'دلوقتي' : ('بعد ' + fmtDist(dn)));
     }
     /* تنبيه قبل التحويل */
     var m2 = cur && cur.maneuver;
     if (m2 && m2.location && cur.maneuver.type !== 'arrive') {
-      var dd = E.haversine ? E.haversine({ lat: lat, lon: lon }, { lat: m2.location[1], lon: m2.location[0] }) : best;
+      var dd = hav(lat, lon, m2.location[1], m2.location[0]);
       var key = idx + ':250', key2 = idx + ':60';
       if (dd <= 260 && dd > 70 && !N.spoke[key]) { N.spoke[key] = 1; speak('بعد ' + fmtDist(dd) + ' ' + stepText(cur)); }
       if (dd <= 70 && !N.spoke[key2]) { N.spoke[key2] = 1; speak(stepText(cur)); }
     }
     var last = steps[steps.length - 1];
     if (last && last.maneuver && last.maneuver.type === 'arrive' && last.maneuver.location) {
-      var dz = E.haversine ? E.haversine({ lat: lat, lon: lon }, { lat: last.maneuver.location[1], lon: last.maneuver.location[0] }) : 999;
+      var dz = hav(lat, lon, last.maneuver.location[1], last.maneuver.location[0]);
       if (dz < 40 && !N.spoke['arrived']) { N.spoke['arrived'] = 1; speak('وصلت للعنوان'); banner('وصلت 🎉'); }
     }
   }
