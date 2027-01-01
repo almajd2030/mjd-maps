@@ -1,5 +1,5 @@
 /* خرائط المجد — عامل الخدمة: تخزين هيكل التطبيق + مربعات الخريطة للأوفلاين */
-var SHELL = 'mjd-shell-v15';
+var SHELL = 'mjd-shell-v16';
 var TILES = 'mjd-tiles-v1';
 var SHELL_FILES = [
   './', 'index.html', 'config.js', 'nav.js', 'engine.js', 'manifest.webmanifest',
@@ -13,7 +13,7 @@ self.addEventListener('install', function(e){
   e.waitUntil(caches.open(SHELL).then(function(c){
     return Promise.all(SHELL_FILES.map(function(u){
       var abs = new URL(u, self.registration.scope).href;
-      return c.add(new Request(abs, {mode: u.indexOf('http')===0 ? 'no-cors' : 'same-origin'})).catch(function(){});
+      return c.add(new Request(abs, {mode: u.indexOf('http')===0 ? 'no-cors' : 'same-origin', cache: 'reload'})).catch(function(){});
     }));
   }).then(function(){ return self.skipWaiting(); }));
 });
