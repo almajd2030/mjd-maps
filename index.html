@@ -424,6 +424,18 @@ var ALERT_AUDIO = {
   check200: 'mjd-alert-check-200.mp3'
 };
 var audioPool = {};
+function ensureAudioCached(){
+  if (!('caches' in window)) return;
+  caches.open('mjd-shell-v5').then(function(c){
+    Object.keys(ALERT_AUDIO).forEach(function(k){
+      var u = ALERT_AUDIO[k];
+      c.match(u).then(function(hit){
+        if (hit) return;
+        return fetch(u).then(function(r){ if (r && r.ok) return c.put(u, r.clone()); }).catch(function(){});
+      }).catch(function(){});
+    });
+  }).catch(function(){});
+}
 function preloadAlerts(){
   Object.keys(ALERT_AUDIO).forEach(function(k){
     try{
@@ -432,6 +444,7 @@ function preloadAlerts(){
       audioPool[k] = a;
     }catch(e){}
   });
+  ensureAudioCached();
 }
 var _unlocked = false;
 function unlockAudio(){
