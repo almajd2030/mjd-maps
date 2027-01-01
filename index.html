@@ -204,6 +204,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   <button class="opt" data-type="signal"><span class="em">🚦</span><div>كاميرا إشارة</div></button>
   <button class="opt" data-type="junction"><span class="em">➕</span><div>كاميرا تقاطع</div></button>
   <button class="opt" data-type="checkpoint"><span class="em">🛡</span><div>ارتكاز أمني</div></button>
+  <button class="opt" data-type="mobile"><span class="em">🚓</span><div>رادار متحرك (بلاغ حي)</div></button>
+  <button class="opt" data-type="traffic"><span class="em">🚗</span><div>زحمة (بلاغ حي)</div></button>
+  <button class="opt" data-type="accident"><span class="em">💥</span><div>حادثة (بلاغ حي)</div></button>
   <button class="close2" id="addClose">إلغاء</button>
 </div></div>
 
@@ -232,8 +235,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 (function(){
 'use strict';
 var E = window.MJDEngine, CFG = window.MJD_CONFIG || {};
-var TYPE_LABEL = {speed_fixed:'رادار سرعة ثابت', speed_avg:'رادار متوسط سرعة', signal:'كاميرا إشارة', junction:'كاميرا تقاطع', checkpoint:'ارتكاز أمني'};
-var TYPE_EMOJI = {speed_fixed:'📷', speed_avg:'⏱', signal:'🚦', junction:'➕', checkpoint:'🛡'};
+var TYPE_LABEL = {speed_fixed:'رادار سرعة ثابت', speed_avg:'رادار متوسط سرعة', signal:'كاميرا إشارة', junction:'كاميرا تقاطع', checkpoint:'ارتكاز أمني', mobile:'رادار متحرك', traffic:'زحمة', accident:'حادثة'};
+var LIVE_TYPES = {mobile:1, traffic:1, accident:1};
+var LIVE_TTL_MIN = 60;
+var TYPE_EMOJI = {speed_fixed:'📷', speed_avg:'⏱', signal:'🚦', junction:'➕', checkpoint:'🛡', mobile:'🚓', traffic:'🚗', accident:'💥'};
 var STATE_LABEL = {confirmed:'مؤكد', mapped:'من الخريطة', approx:'تقديري', pending:'لسه متأكدش'};
 var STATE_CLASS = {confirmed:'b-confirmed', mapped:'b-mapped', approx:'b-approx', pending:'b-pending'};
 var STATE_COLOR = {confirmed:'#35c46a', mapped:'#4aa3ff', approx:'#e8b04b', pending:'#9b8cff'};
@@ -353,9 +358,20 @@ function markerIcon(state, type){
   });
 }
 
+function pruneExpired(){
+  var now = Date.now(), gone = false;
+  S.points.forEach(function(p, id){
+    if (p.expires_at && new Date(p.expires_at).getTime() < now){
+      S.points.delete(id); S.markers.delete(id); gone = true;
+      try{ DB.put('points', {id:id, removed:true}); }catch(e){}
+    }
+  });
+  if (gone) renderPoints();
+}
 function renderPoints(){
   S.layers.radar.clearLayers(); S.layers.checkpoint.clearLayers(); S.markers.clear();
   S.points.forEach(function(p){
+    if (p.removed) return;
     var st = stateOfPoint(p);
     var m = L.marker([p.lat,p.lon], {icon:markerIcon(st,p.type), keyboard:false, title:p.name||''});
     m.on('click', function(){ showCard(p); });
@@ -662,6 +678,27 @@ function syncNow(){
     }).catch(function(){});
 }
 
+function pollLive(){
+  if (!CFG.api) return;
+  fetch(CFG.api.replace(/\/$/,'') + '/reports', {headers:{'Accept':'application/json'}})
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(rows){
+      if (!Array.isArray(rows)) return;
+      var add = [];
+      rows.forEach(function(r){
+        var id = 'live-' + r.id;
+        if (S.points.has(id)) return;
+        if (r.expires_at && new Date(r.expires_at).getTime() < Date.now()) return;
+        var p = {id:id, type:r.type, lat:r.lat, lon:r.lon, name:(TYPE_LABEL[r.type]||'بلاغ'),
+          road:'', maxspeed:null, source_name:'بلاغ مستخدم', source_url:'', source_kind:'user',
+          precision:'exact', state:'pending', conf:0, rej:0,
+          updated_at:(r.created_at||'').slice(0,10), expires_at:r.expires_at};
+        S.points.set(id, p); add.push(p);
+      });
+      if (add.length){ DB.bulkPut('points', add); renderPoints(); }
+    }).catch(function(){});
+}
+
 function queueOp(op){
   DB.put('queue', {op:op, ts:Date.now()}).then(flushQueue);
 }
@@ -743,6 +780,8 @@ function boot(){
   window.addEventListener('online', function(){ updateNet(); syncNow(); flushQueue(); });
   window.addEventListener('offline', updateNet);
   setInterval(function(){ if (navigator.onLine){ syncNow(); } }, 120000);
+  setInterval(pruneExpired, 60000);
+  setInterval(function(){ if (navigator.onLine) pollLive(); }, 30000);
   setTimeout(syncNow, 2500);
   setTimeout(function(){ $('splash').classList.add('hide'); }, 1500);
 }
@@ -840,6 +879,7 @@ var ROUTE_ALEX = [
 ];
 
 function addPoint(type){
+  var now = Date.now();
   var p = {
     id:'u-' + Date.now().toString(36) + Math.random().toString(36).slice(2,6),
     type:type, lat:+S.pos.lat.toFixed(6), lon:+S.pos.lon.toFixed(6),
@@ -848,10 +888,17 @@ function addPoint(type){
     precision:'exact', state:'pending', conf:0, rej:0,
     updated_at:new Date().toISOString().slice(0,10), local:true
   };
+  if (LIVE_TYPES[type]){
+    p.expires_at = new Date(now + LIVE_TTL_MIN*60000).toISOString();
+  }
   S.points.set(p.id, p);
   DB.put('points', p);
   renderPoints();
   queueOp({kind:'point', id:p.id, type:p.type, lat:p.lat, lon:p.lon, name:p.name});
+  if (CFG.api && LIVE_TYPES[type] && navigator.onLine){
+    fetch(CFG.api.replace(/\/$/,'') + '/reports', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({type:type, lat:p.lat, lon:p.lon, device_id:S.deviceId, ttl_min:LIVE_TTL_MIN})}).catch(function(){});
+  }
   toast('اتسجلت — محتاجة تأكيد شخصين');
 }
 
