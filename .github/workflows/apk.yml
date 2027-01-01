@@ -1,0 +1,27 @@
+name: apk
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+permissions:
+  contents: write
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass mjdradar2027 -keypass mjdradar2027 -dname CN=MJDMaps,O=MJD,L=Tanta,C=EG
+      - run: npm i -g @bubblewrap/cli
+      - run: bubblewrap build --skipPwaValidation --signingKeyPath=./android.keystore --signingKeyAlias=android --signingKeyPassword=mjdradar2027 --keyPassword=mjdradar2027
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          files: app-release-signed.apk
