@@ -1,8 +1,8 @@
 /* خرائط المجد — عامل الخدمة: تخزين هيكل التطبيق + مربعات الخريطة للأوفلاين */
-var SHELL = 'mjd-shell-v13';
+var SHELL = 'mjd-shell-v14';
 var TILES = 'mjd-tiles-v1';
 var SHELL_FILES = [
-  './', 'index.html', 'config.js', 'engine.js', 'manifest.webmanifest',
+  './', 'index.html', 'config.js', 'nav.js', 'engine.js', 'manifest.webmanifest',
   'points.json', 'icon-192.png', 'icon-512.png', 'logo-medal.jpg',
   'mjd-alert-radar-500.mp3', 'mjd-alert-radar-200.mp3', 'mjd-alert-check-500.mp3', 'mjd-alert-check-200.mp3',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
