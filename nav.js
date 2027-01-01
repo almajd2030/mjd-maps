@@ -273,6 +273,15 @@
     setTimeout(hideBanner, 3000);
   }
 
+
+  var hud;
+  function updateHud(remainM, remainS) {
+    if (!hud) { hud = el('div', 'navhud'); document.body.appendChild(hud); }
+    hud.innerHTML = '<b>' + fmtDist(remainM) + '</b><small>باقي</small>' +
+      '<i></i><b>' + fmtDur(remainS) + '</b><small>الوصول</small>';
+    hud.classList.add('show');
+  }
+  function hideHud() { if (hud) hud.classList.remove('show'); }
   var next, bn, turnMark;
   function showNext(main, sub) {
     if (!next) { next = el('div', 'navnext'); document.body.appendChild(next); }
@@ -286,12 +295,19 @@
   }
   function hideBanner() { if (bn) bn.classList.remove('show'); }
 
-  function markTurn(lat, lon) {
+  var TURN_ANGLE = { 'left': -90, 'slight left': -45, 'sharp left': -135, 'right': 90, 'slight right': 45,
+    'sharp right': 135, 'straight': 0, 'uturn': 180 };
+  function markTurn(lat, lon, modifier, mtype) {
     try {
       if (!turnMark) {
-        var e = el('div', 'turnmk', '<div class="turnarrow">➜</div>');
+        var e = el('div', 'turnmk', '<div class="turnarrow"><span>➜</span></div>');
         turnMark = new ML.Marker({ element: e, anchor: 'center' }).setLngLat([lon, lat]).addTo(map);
       } else turnMark.setLngLat([lon, lat]);
+      var span = turnMark.getElement().querySelector('span');
+      var ang = TURN_ANGLE[modifier];
+      if (mtype === 'roundabout' || mtype === 'rotary') ang = 90;
+      if (ang == null) ang = 0;
+      if (span) span.style.transform = 'rotate(' + ang + 'deg)';
     } catch (e) {}
   }
 
@@ -305,7 +321,7 @@
     if (N.destMarker) { try { N.destMarker.remove(); } catch (e) {} N.destMarker = null; }
     if (turnMark) { try { turnMark.remove(); } catch (e) {} turnMark = null; }
     map.easeTo({ pitch: 0, bearing: 0, duration: 600 });
-    hideCard(); hideNext(); document.body.classList.remove('navmode'); hideBanner();
+    hideCard(); hideNext(); hideHud(); document.body.classList.remove('navmode'); hideBanner();
   }
 
   /* ================= الموقع ================= */
@@ -332,11 +348,11 @@
 
   function drivePose(lat, lon) {
     var now = Date.now();
-    if (now - N.lastPose < 900) return;
+    if (now - N.lastPose < 1000) return;
     N.lastPose = now;
     var hd = (N.heading != null) ? N.heading : (map.getBearing() || 0);
     var ctr = offsetPoint(lat, lon, hd, 170);
-    map.easeTo({ center: ctr, zoom: 17, pitch: 60, bearing: hd, duration: 700, padding: { top: 0, bottom: 170, left: 0, right: 0 } });
+    map.easeTo({ center: ctr, zoom: 17, pitch: 60, bearing: hd, duration: 1000, padding: { top: 0, bottom: 170, left: 0, right: 0 } });
   }
 
   function reroute(lat, lon) {
@@ -370,10 +386,13 @@
       var txt = stepText(cur);
       if (cur.maneuver && cur.maneuver.type !== 'depart') { banner(txt); speak(txt); }
     }
+    var remM = 0, remS = 0;
+    for (var k = idx; k < steps.length; k++) { remM += (steps[k].distance || 0); remS += (steps[k].duration || 0); }
+    if (remM > 0) updateHud(remM, remS);
     if (cur && cur.maneuver && cur.maneuver.location) {
       var dn = hav(lat, lon, cur.maneuver.location[1], cur.maneuver.location[0]);
       showNext(stepText(cur), dn < 20 ? 'دلوقتي' : ('بعد ' + fmtDist(dn)));
-      if (cur.maneuver.type !== 'depart' && cur.maneuver.type !== 'arrive') markTurn(cur.maneuver.location[1], cur.maneuver.location[0]);
+      if (cur.maneuver.type !== 'depart' && cur.maneuver.type !== 'arrive') markTurn(cur.maneuver.location[1], cur.maneuver.location[0], cur.maneuver.modifier, cur.maneuver.type);
     }
     var m2 = cur && cur.maneuver;
     if (m2 && m2.location && cur.maneuver.type !== 'arrive') {
@@ -467,7 +486,12 @@
       + '.turnmk .turnarrow{width:30px;height:30px;border-radius:50%;background:#c08a4a;color:#14181e;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;box-shadow:0 0 0 4px rgba(192,138,74,.25)}'
       + 'body.zoomfar .maplibregl-marker{display:none}'
       + 'body.zoomfar .maplibregl-marker.usermk{display:block}'
-      + 'body.navmode #fab{display:none}';
+      + 'body.navmode #fab{display:none}'
+      + '.navhud{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 10px);right:8px;left:8px;z-index:694;display:none;align-items:center;justify-content:center;gap:14px;background:rgba(21,26,33,.97);border:1px solid #2a333f;border-radius:16px;padding:10px 14px;box-shadow:0 -6px 26px rgba(0,0,0,.5)}'
+      + '.navhud.show{display:flex}'
+      + '.navhud b{font-size:17px;color:#ffd79a}.navhud small{display:block;color:#98a3b3;font-size:10.5px;text-align:center}'
+      + '.navhud i{width:1px;height:26px;background:#2a333f;display:block}'
+      + 'body.navmode #speedo{bottom:calc(env(safe-area-inset-bottom) + 76px)}';
     var s = document.createElement('style');
     s.id = 'navcss'; s.textContent = css;
     document.head.appendChild(s);
@@ -479,7 +503,7 @@
     map = app.map && app.map();
     if (!map) { setTimeout(function () { init(a); }, 400); return; }
     style(); buildSearch(); buildControls();
-    function zoomCls() { document.body.classList.toggle('zoomfar', map.getZoom() < 9); }
+    function zoomCls() { document.body.classList.toggle('zoomfar', map.getZoom() < 11); }
     map.on('zoomend', zoomCls); zoomCls();
     if (app.onPos) app.onPos(onPos);
     window.MJDNav._map = map;
