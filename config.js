@@ -5,5 +5,11 @@ window.MJD_CONFIG = {
     'https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
   ],
   tileFallback: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  sb: null
+  /* سيرفر البلاغات الحية (Supabase Edge Function) */
+  api: 'https://lqsfohecdodmfmahfbjj.supabase.co/functions/v1/maps',
+  /* مزامنة النقط والأصوات — المفتاح العام (publishable) آمن للنشر مع RLS */
+  sb: {
+    url: 'https://lqsfohecdodmfmahfbjj.supabase.co',
+    key: 'sb_publishable_g9eveZb7xJU1dzShUi8Nmw_rpcmbiyH'
+  }
 };
