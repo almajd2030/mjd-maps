@@ -267,7 +267,7 @@
     document.body.classList.add('navmode');
     var p = currentPos();
     var hd0 = N.heading || 0;
-    map.easeTo({ center: offsetPoint(p.lat, p.lon, hd0, 110), zoom: 17, pitch: 60, bearing: hd0, duration: 900 });
+    map.easeTo({ center: offsetPoint(p.lat, p.lon, hd0, 195), zoom: 17, pitch: 60, bearing: hd0, duration: 900 });
     showNext('ابدأ السواقة', '');
     banner('ابدأ السواقة — هقولّك التحويلات');
     setTimeout(hideBanner, 3000);
@@ -335,7 +335,7 @@
     if (now - N.lastPose < 900) return;
     N.lastPose = now;
     var hd = (N.heading != null) ? N.heading : (map.getBearing() || 0);
-    var ctr = offsetPoint(lat, lon, hd, 110);
+    var ctr = offsetPoint(lat, lon, hd, 195);
     map.easeTo({ center: ctr, zoom: 17, pitch: 60, bearing: hd, duration: 700 });
   }
 
